@@ -24,5 +24,10 @@ export const config = {
         user: process.env.EMAIL_USER || '',
         password: process.env.EMAIL_PASSWORD || '',
         from: process.env.EMAIL_FROM || ''
+    },
+    razorpay: {
+        keyId: process.env.RAZORPAY_KEY_ID || '',
+        keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+        currency: process.env.RAZORPAY_CURRENCY || 'INR'
     }
 };

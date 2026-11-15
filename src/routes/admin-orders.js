@@ -122,7 +122,10 @@ adminOrdersRouter.patch('/:id/status', asyncHandler(async (req, res) => {
             await client.query('UPDATE orders SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [status, req.params.id]);
             await client.query(`INSERT INTO order_status_history(order_id, old_status, new_status, changed_by, remarks)
                 VALUES ($1, $2, $3, $4, $5)`, [req.params.id, oldStatus, status, req.user.id, String(remarks ?? '').trim() || null]);
+           
+                await sendOrderStatusEmail({ id: req.params.id, status }, req.user.email);
         }
+
         await client.query('COMMIT');
     } catch (error) {
         await client.query('ROLLBACK');

@@ -13,7 +13,7 @@ import { deliveryRouter, adminDeliveryRouter } from './routes/delivery.js';
 import { wishlistRouter} from './routes/wishlist.js';
 import { HttpError } from './util.js';
 import { contactRouter, adminContactRouter } from './routes/contact.js';
-
+import { paymentsRouter } from './routes/payments.js';
 
 if (!config.jwtSecret) throw new Error('JWT_SECRET must be set in the backend environment');
 
@@ -90,6 +90,10 @@ app.get('/api', (_req,res) => {
                 'POST /api/contact',
                 'PATCH /api/admin/contact/:id',
                 'GET /api/admin/contact'
+            ],
+            payments: [
+                'POST /api/payments/create-order',
+                'POST /api/payments/verify'
             ]
 
         }
@@ -104,8 +108,9 @@ app.use('/api/admin/orders', adminOrdersRouter);
 app.use('/api/delivery', deliveryRouter);
 app.use('/api/admin/delivery', adminDeliveryRouter);
 app.use('/api/wishlist',wishlistRouter);
+app.use('/api/payments', paymentsRouter);   
 app.use('/api/contact', contactRouter);
-app.use('/api/admin/contact', adminContactRouter);
+app.use('/api/admin/contact', adminContactRouter); 
 app.use((req, res) =>  {
     res.status(404).json({error:   `Not found: ${req.method} ${req.originalUrl}`});
 });

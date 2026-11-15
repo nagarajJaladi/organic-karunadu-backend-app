@@ -24,6 +24,16 @@ export async function withTransaction(fn) {
         client.release();
     }
 }
+export async function query(text, params = []) {
+    return (await db.query(text, params)).rows;
+}
+
+export async function queryOne(text, params = []) {
+    return (await db.query(text, params)).rows[0];
+}
+export async function execute(text, params = []) {
+    return await db.query(text, params);
+}
 
 
 export async function initSchema() {
@@ -182,6 +192,8 @@ export async function initSchema() {
             addr_postal_code TEXT NOT NULL DEFAULT '',
             addr_country TEXT NOT NULL DEFAULT '',
             addr_phone TEXT NOT NULL DEFAULT '',
+            razorpay_order_id TEXT,
+            razorpay_payment_id TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number TEXT;
@@ -223,7 +235,10 @@ export async function initSchema() {
         UPDATE orders SET status = 'placed' WHERE status IN ('pending', 'paid');
         ALTER TABLE orders ADD CONSTRAINT orders_status_check
             CHECK (status IN ('placed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'));
-        CREATE TABLE IF NOT EXISTS order_items (
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT;
+        
+         CREATE TABLE IF NOT EXISTS order_items (
             id BIGSERIAL PRIMARY KEY,
             order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
             product_id TEXT NOT NULL,
