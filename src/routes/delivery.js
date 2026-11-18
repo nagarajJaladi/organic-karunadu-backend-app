@@ -75,13 +75,45 @@ adminDeliveryRouter.post('/pincodes', asyncHandler(async (req, res) => {
 }));
 
 adminDeliveryRouter.patch('/pincodes/:pincode', asyncHandler(async (req, res) => {
+    const current = validatePincode(req.params.pincode);
+    const body = req.body || {};
+    const sets = [];
+    const values = [];
+    const add = (expression, value) => { values.push(value); sets.push(expression.replace('?', `$${values.length}`)); };
+
+    if (body.isActive !== undefined) {
+        if (typeof body.isActive !== 'boolean') throw new HttpError(400, 'isActive must be true or false.');
+        add('is_active = ?', body.isActive);
+    }
+    if (body.pincode !== undefined) add('pincode = ?', validatePincode(body.pincode));
+    if (body.city !== undefined) add("city = NULLIF(?, '')", String(body.city).trim());
+    if (body.state !== undefined) add("state = NULLIF(?, '')", String(body.state).trim());
+    for (const [key, column] of [['deliveryCharge', 'delivery_charge'], ['minOrderAmount', 'min_order_amount']]) {
+        if (body[key] === undefined) continue;
+        const amount = Number(body[key]);
+        if (!Number.isFinite(amount) || amount < 0) throw new HttpError(400, 'Delivery charge and minimum order amount must be non-negative numbers.');
+        add(`${column} = ?`, amount);
+    }
+    if (!sets.length) throw new HttpError(400, 'Nothing to update.');
+
+    values.push(current);
+    try {
+        const { rows } = await db.query(`
+            UPDATE serviceable_pincodes SET ${sets.join(', ')} WHERE pincode = $${values.length}
+            RETURNING id, pincode, city, state, is_active AS "isActive",
+                delivery_charge AS "deliveryCharge", min_order_amount AS "minOrderAmount", created_at AS "createdAt"`,
+        values);
+        if (!rows[0]) throw new HttpError(404, 'PIN code not found.');
+        res.json(rows[0]);
+    } catch (error) {
+        if (error.code === '23505') throw new HttpError(409, 'This PIN code already exists.');
+        throw error;
+    }
+}));
+
+adminDeliveryRouter.delete('/pincodes/:pincode', asyncHandler(async (req, res) => {
     const pincode = validatePincode(req.params.pincode);
-    if (typeof req.body?.isActive !== 'boolean') throw new HttpError(400, 'isActive must be true or false.');
-    const { rows } = await db.query(`
-        UPDATE serviceable_pincodes SET is_active = $1 WHERE pincode = $2
-        RETURNING id, pincode, city, state, is_active AS "isActive",
-            delivery_charge AS "deliveryCharge", min_order_amount AS "minOrderAmount", created_at AS "createdAt"`,
-    [req.body.isActive, pincode]);
-    if (!rows[0]) throw new HttpError(404, 'PIN code not found.');
-    res.json(rows[0]);
+    const result = await db.query('DELETE FROM serviceable_pincodes WHERE pincode = $1', [pincode]);
+    if (!result.rowCount) throw new HttpError(404, 'PIN code not found.');
+    res.status(204).end();
 }));

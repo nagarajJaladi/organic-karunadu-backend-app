@@ -5,7 +5,7 @@ import { asyncHandler, HttpError, round2 } from '../util.js';
 import { config } from '../config.js';
 import { createOrder as createRazorpayOrder, verifyPaymentSignature, isConfigured } from '../razorpay.js';
 import { sendOrderStatusEmail } from '../order-emails.js';
-import { computeTotals, loadOrder } from './orders.js';
+import { computeTotals, deliveryTerms, loadOrder } from './orders.js';
 import { assertServiceablePincode } from './delivery.js';
 
 export const paymentsRouter = Router();
@@ -46,9 +46,9 @@ paymentsRouter.post('/create-order', requireAuth, asyncHandler(async (req, res) 
     const customer = await queryOne('SELECT name, email FROM users WHERE id = $1', [req.user.id]);
     if (!customer) throw new HttpError(401, 'User account no longer exists');
 
-    await assertServiceablePincode(address.postalCode);
+    const pincodeRow = await assertServiceablePincode(address.postalCode);
     const priced = await priceItems(items);
-    const totals = computeTotals(priced, couponCode);
+    const totals = computeTotals(priced, couponCode, deliveryTerms(pincodeRow));
     if (totals.total <= 0) throw new HttpError(400, 'Order total must be greater than zero');
 
     const id = `ORD-${Date.now()}`;

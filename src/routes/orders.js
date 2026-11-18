@@ -6,8 +6,6 @@ import { asyncHandler, HttpError, round2 } from '../util.js';
 import { assertServiceablePincode } from './delivery.js';
 
 export const ordersRouter = Router();
-const FREE_SHIPPING_THRESHOLD = 100;
-const SHIPPING_FEE = 9.99;
 const COUPONS = [{ code: 'SAVE10', percentOff: 10 }, { code: 'WELCOME20', percentOff: 20 }];
 const STATUSES = ['placed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'];
 
@@ -16,14 +14,20 @@ function findCoupon(code) {
     return COUPONS.find((coupon) => coupon.code.toLowerCase() === String(code).trim().toLowerCase());
 }
 
-export function computeTotals(items, couponCode) {
+// A min_order_amount of 0 means the PIN has no free-delivery threshold.
+export function deliveryTerms(pincodeRow) {
+    return { charge: Number(pincodeRow.delivery_charge), freeAbove: Number(pincodeRow.min_order_amount) };
+}
+
+export function computeTotals(items, couponCode, delivery = { charge: 0, freeAbove: 0 }) {
     const subtotal = items.reduce((sum, item) => {
         const price = item.product ? item.product.price : item.price;
         return sum + Number(price) * Number(item.quantity);
     }, 0);
     const coupon = findCoupon(couponCode);
     const discount = coupon ? subtotal * coupon.percentOff / 100 : 0;
-    const shipping = subtotal - discount >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : SHIPPING_FEE;
+    const free = subtotal === 0 || (delivery.freeAbove > 0 && subtotal - discount >= delivery.freeAbove);
+    const shipping = free ? 0 : delivery.charge;
     return {
         subtotal: round2(subtotal), discount: round2(discount), shipping: round2(shipping),
         total: round2(Math.max(0, subtotal - discount) + shipping), couponValid: !!coupon
@@ -75,7 +79,7 @@ ordersRouter.post('/', requireAuth, asyncHandler(async (req, res) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
-        await assertServiceablePincode(address.postalCode, client);
+        const pincodeRow = await assertServiceablePincode(address.postalCode, client);
         const normalizedItems = [];
         for (const item of items) {
             const productId = item.product ? item.product.id : item.productId;
@@ -108,7 +112,7 @@ ordersRouter.post('/', requireAuth, asyncHandler(async (req, res) => {
             }
             normalizedItems.push({ productId, name: product.name, price, quantity, size });
         }
-        const totals = computeTotals(normalizedItems, couponCode);
+        const totals = computeTotals(normalizedItems, couponCode, deliveryTerms(pincodeRow));
         const shippingAddress = {
             fullName: String(address.fullName ?? '').trim(),
             line1: String(address.line1 ?? '').trim(),
