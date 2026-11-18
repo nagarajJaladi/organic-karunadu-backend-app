@@ -10,7 +10,7 @@ function itemsBlock(order) {
     
 }
 function orderUrl(order) {
-    return `${config.frontendUrl}/order-confirmation/${order.id}`;
+    return `${config.frontEndUrl}/order-confirmation/${order.id}`;
 }
 const STATUS_EMAIL_STRATEGIES = {
 

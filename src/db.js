@@ -225,11 +225,10 @@ export async function initSchema() {
                 ALTER TABLE orders ADD CONSTRAINT orders_payment_status_check
                     CHECK (payment_status IN ('pending', 'paid', 'failed', 'refunded')) NOT VALID;
             END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_payment_method_check') THEN
-                ALTER TABLE orders ADD CONSTRAINT orders_payment_method_check
-                    CHECK (payment_method = 'cod') NOT VALID;
-            END IF;
         END $$;
+        ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
+        ALTER TABLE orders ADD CONSTRAINT orders_payment_method_check
+            CHECK (payment_method IN ('cod', 'razorpay')) NOT VALID;
         ALTER TABLE orders ALTER COLUMN status SET DEFAULT 'placed';
         ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
         UPDATE orders SET status = 'placed' WHERE status IN ('pending', 'paid');
@@ -237,7 +236,7 @@ export async function initSchema() {
             CHECK (status IN ('placed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'));
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT;
-        
+
          CREATE TABLE IF NOT EXISTS order_items (
             id BIGSERIAL PRIMARY KEY,
             order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,

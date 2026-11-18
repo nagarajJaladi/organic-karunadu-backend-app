@@ -16,7 +16,7 @@ function findCoupon(code) {
     return COUPONS.find((coupon) => coupon.code.toLowerCase() === String(code).trim().toLowerCase());
 }
 
-function computeTotals(items, couponCode) {
+export function computeTotals(items, couponCode) {
     const subtotal = items.reduce((sum, item) => {
         const price = item.product ? item.product.price : item.price;
         return sum + Number(price) * Number(item.quantity);
@@ -30,7 +30,7 @@ function computeTotals(items, couponCode) {
     };
 }
 
-async function loadOrder(id, client = db) {
+export async function loadOrder(id, client = db) {
     const order = await client.query('SELECT * FROM orders WHERE id = $1', [id]);
     if (!order.rows[0]) return null;
     const items = await client.query('SELECT * FROM order_items WHERE order_id = $1', [id]);
