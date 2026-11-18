@@ -48,11 +48,13 @@ ordersRouter.post('/validate-coupon', asyncHandler(async (req, res) => {
 }));
 
 ordersRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
+    // Online orders whose payment never completed are not real orders yet.
+    const visible = "NOT (payment_method = 'razorpay' AND payment_status = 'pending')";
     const result = req.user.role === 'admin'
         ? req.query.userId
-            ? await db.query('SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC', [req.query.userId])
-            : await db.query('SELECT * FROM orders ORDER BY created_at DESC')
-        : await db.query('SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC', [req.user.id]);
+            ? await db.query(`SELECT * FROM orders WHERE user_id = $1 AND ${visible} ORDER BY created_at DESC`, [req.query.userId])
+            : await db.query(`SELECT * FROM orders WHERE ${visible} ORDER BY created_at DESC`)
+        : await db.query(`SELECT * FROM orders WHERE user_id = $1 AND ${visible} ORDER BY created_at DESC`, [req.user.id]);
     res.json(await Promise.all(result.rows.map((row) => loadOrder(row.id))));
 }));
 

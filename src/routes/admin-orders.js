@@ -34,6 +34,8 @@ adminOrdersRouter.get('/', asyncHandler(async (req, res) => {
     }
     if (req.query.status && req.query.status !== 'all') addFilter('o.status = ?', req.query.status);
     if (req.query.paymentStatus && req.query.paymentStatus !== 'all') addFilter('o.payment_status = ?', req.query.paymentStatus);
+    // Abandoned online payments stay hidden unless the admin filters for pending payments.
+    if (req.query.paymentStatus !== 'pending') conditions.push("NOT (o.payment_method = 'razorpay' AND o.payment_status = 'pending')");
     if (req.query.from) addFilter('o.created_at >= ?::date', req.query.from);
     if (req.query.to) addFilter("o.created_at < (?::date + INTERVAL '1 day')", req.query.to);
 
@@ -64,7 +66,8 @@ adminOrdersRouter.get('/', asyncHandler(async (req, res) => {
             COUNT(*) FILTER (WHERE status = 'placed')::int AS new,
             COUNT(*) FILTER (WHERE status IN ('processing'))::int AS processing,
             COUNT(*) FILTER (WHERE status IN ('shipped', 'out_for_delivery'))::int AS in_transit
-        FROM orders`);
+        FROM orders
+        WHERE NOT (payment_method = 'razorpay' AND payment_status = 'pending')`);
 
     res.json({
         orders: listResult.rows,
