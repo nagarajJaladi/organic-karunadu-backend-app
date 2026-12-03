@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { toOrder } from '../mapper.js';
 import { requireAdmin, requireAuth } from '../auth-middleware.js';
 import { asyncHandler, HttpError } from '../util.js';
+import { sendOrderStatusEmail } from '../order-emails.js';
 
 export const adminOrdersRouter = Router();
 adminOrdersRouter.use(requireAuth, requireAdmin);
@@ -115,18 +116,18 @@ adminOrdersRouter.get('/:id', asyncHandler(async (req, res) => {
 adminOrdersRouter.patch('/:id/status', asyncHandler(async (req, res) => {
     const { status, remarks } = req.body || {};
     if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, `status must be one of: ${ORDER_STATUSES.join(', ')}`);
+    let statusChanged = false;
     const client = await db.connect();
     try {
         await client.query('BEGIN');
         const current = await client.query('SELECT status FROM orders WHERE id = $1 FOR UPDATE', [req.params.id]);
         if (!current.rowCount) throw new HttpError(404, 'Order not found');
         const oldStatus = current.rows[0].status;
-        if (oldStatus !== status) {
+        statusChanged = oldStatus !== status;
+        if (statusChanged) {
             await client.query('UPDATE orders SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [status, req.params.id]);
             await client.query(`INSERT INTO order_status_history(order_id, old_status, new_status, changed_by, remarks)
                 VALUES ($1, $2, $3, $4, $5)`, [req.params.id, oldStatus, status, req.user.id, String(remarks ?? '').trim() || null]);
-           
-                await sendOrderStatusEmail({ id: req.params.id, status }, req.user.email);
         }
 
         await client.query('COMMIT');
@@ -136,7 +137,14 @@ adminOrdersRouter.patch('/:id/status', asyncHandler(async (req, res) => {
     } finally {
         client.release();
     }
-    res.json(await fetchOrder(req.params.id));
+
+    const updatedOrder = await fetchOrder(req.params.id);
+    if (statusChanged && status !== 'processing' && status !== 'cancelled' && updatedOrder?.customerEmail) {
+        sendOrderStatusEmail({ ...updatedOrder, status }, updatedOrder.customerEmail)
+            .catch((error) => console.error('Order status email failed:', error.message));
+    }
+
+    res.json(updatedOrder);
 }));
 
 adminOrdersRouter.post('/:id/cancel', asyncHandler(async (req, res) => {
