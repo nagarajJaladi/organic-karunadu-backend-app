@@ -21,8 +21,12 @@ reviewsRouter.post('/', requireAuth, asyncHandler(async (req, res) => {
     if (numRating < 1 || numRating > 5) throw new HttpError(400, 'rating must be between 1 and 5');
     const product = await db.query('SELECT id FROM products WHERE id = $1', [productId]);
     if (!product.rowCount) throw new HttpError(404, 'Product not found');
+    const user = await db.query('SELECT name, email FROM users WHERE id = $1', [req.user.id]);
+    if (!user.rowCount) throw new HttpError(401, 'User account no longer exists');
+    const author = String(user.rows[0].name || '').trim() || String(user.rows[0].email || '').trim();
+    if (!author) throw new HttpError(400, 'A display name is required to submit a review');
 
-    const review = { id: genId('r'), productId, author: req.user.name, rating: numRating, comment };
+    const review = { id: genId('r'), productId, author, rating: numRating, comment };
     const client = await db.connect();
     try {
         await client.query('BEGIN');

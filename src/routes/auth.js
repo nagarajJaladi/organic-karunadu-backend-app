@@ -17,7 +17,7 @@ export const authRouter = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function issueAuthToken(user) {
-    return signJwt({sub: user.id, role:user.role, email: user.email},
+    return signJwt({sub: user.id, name: user.name, role:user.role, email: user.email},
         config.jwtSecret,   
         config.jwtExpiresInSec
     );
